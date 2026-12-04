@@ -3,7 +3,7 @@ import { Type } from 'class-transformer';
 
 export class CreateAsignaturaDto {
   @IsString()
-  nombre: string;
+  nombre!: string;
 
   @IsString()
   @IsOptional()

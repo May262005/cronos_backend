@@ -93,21 +93,15 @@ export class ProfesorAsignaturaService {
 
   async remove(id: number): Promise<void> {
     await this.paRepository.manager.transaction(async (transactionalEntityManager) => {
-      // 1. Eliminamos primero los registros en horario_clases que dependen de esta asignación
-      await transactionalEntityManager.delete('horario_clases', { 
-        id_profesor_asignatura: id 
-      }).catch(() => {
-        return transactionalEntityManager.delete('horario_clases', { 
-          profesorAsignatura: { id: id } 
-        });
-      });
+      // horario_clases ya no depende de profesor_asignatura: se alimenta
+      // únicamente de asignacion_academica, así que no se toca aquí.
 
-      // 2. Eliminamos las relaciones de los grupos en la tabla intermedia
+      // 1. Eliminamos las relaciones de los grupos en la tabla intermedia
       await transactionalEntityManager.delete(ProfesorAsignaturaGrupo, { 
         profesorAsignatura: { id: id } 
       });
 
-      // 3. Finalmente eliminamos la asignación principal de profesor_asignatura
+      // 2. Finalmente eliminamos la asignación principal de profesor_asignatura
       const deletePaResult = await transactionalEntityManager.delete(ProfesorAsignatura, id);
 
       if (deletePaResult.affected === 0) {
@@ -118,13 +112,12 @@ export class ProfesorAsignaturaService {
 
   async removeAll(): Promise<void> {
     await this.paRepository.manager.transaction(async (transactionalEntityManager) => {
-      // 1. Limpiar horario_clases dependientes usando SQL directo para evitar restricciones de TypeORM
-      await transactionalEntityManager.query(`DELETE FROM "horario_clases"`).catch(() => {});
+      // horario_clases ya no depende de profesor_asignatura y no se toca aquí.
 
-      // 2. Limpiar la tabla intermedia de grupos
+      // 1. Limpiar la tabla intermedia de grupos
       await transactionalEntityManager.query(`DELETE FROM "profesor_asignatura_grupo"`).catch(() => {});
 
-      // 3. Eliminar todas las asignaciones principales
+      // 2. Eliminar todas las asignaciones principales
       await transactionalEntityManager.query(`DELETE FROM "profesor_asignatura"`);
     });
   }

@@ -17,13 +17,32 @@ export class AsesoriasService {
     private readonly profesorRepo: Repository<Profesor>,
   ) {}
 
+  async findAll() {
+    const asesorias = await this.asesoriaRepo.find({
+      order: {
+        fecha_asesoria: 'DESC',
+        hora_asesoria: 'DESC',
+      },
+    });
+
+    return asesorias.map((asesoria) => ({
+      id: asesoria.id,
+      fecha: asesoria.fecha_asesoria,
+      fecha_asesoria: asesoria.fecha_asesoria,
+      hora: asesoria.hora_asesoria ? asesoria.hora_asesoria.substring(0, 5) : '',
+      asunto: asesoria.tema_duda,
+      status: asesoria.estado,
+      estado: asesoria.estado,
+    }));
+  }
+
   async create(idEstudianteDirecto: number, dto: CreateAsesoriaDto) {
     console.log('=== CREANDO ASESORÍA ===');
     console.log('ID Estudiante directo (id_rol):', idEstudianteDirecto);
-    
+
     // Buscar estudiante por ID DIRECTO (no por id_usuario)
     const estudiante = await this.estudianteRepo.findOne({
-      where: { id: idEstudianteDirecto }
+      where: { id: idEstudianteDirecto },
     });
 
     console.log('Estudiante encontrado:', estudiante);
@@ -33,7 +52,7 @@ export class AsesoriasService {
     }
 
     const profesor = await this.profesorRepo.findOne({
-      where: { id: dto.id_profesor }
+      where: { id: dto.id_profesor },
     });
 
     if (!profesor) {
@@ -46,8 +65,8 @@ export class AsesoriasService {
         id_estudiante: estudiante.id,
         fecha_asesoria: dto.fecha_asesoria,
         hora_asesoria: dto.hora_asesoria,
-        estado: EstadoAsesoria.PENDIENTE
-      }
+        estado: EstadoAsesoria.PENDIENTE,
+      },
     });
 
     if (asesoriaExistente) {
@@ -57,41 +76,41 @@ export class AsesoriasService {
     const nuevaAsesoria = this.asesoriaRepo.create({
       id_estudiante: estudiante.id,
       id_profesor: dto.id_profesor,
-      id_asignatura: dto.id_asignatura,
+      ...(dto.id_asignatura !== undefined ? { id_asignatura: dto.id_asignatura } : {}),
       tema_duda: dto.tema_duda,
       fecha_asesoria: dto.fecha_asesoria,
       hora_asesoria: dto.hora_asesoria,
-      estado: EstadoAsesoria.PENDIENTE
+      estado: EstadoAsesoria.PENDIENTE,
     });
 
     console.log('Asesoría a guardar:', nuevaAsesoria);
 
     const saved = await this.asesoriaRepo.save(nuevaAsesoria);
     console.log('Asesoría guardada con ID:', saved.id);
-    
+
     return this.asesoriaRepo.findOne({
       where: { id: saved.id },
-      relations: ['profesor', 'profesor.usuario']
+      relations: ['profesor', 'profesor.usuario'],
     });
   }
 
-  // Buscar por ID DIRECTo del estudiante (id_rol)
+  // Buscar por ID DIRECTO del estudiante (id_rol)
   async findByStudentId(idEstudiante: number) {
     console.log('=== BUSCANDO ASESORÍAS POR ID ESTUDIANTE ===');
     console.log('ID Estudiante (id_rol):', idEstudiante);
-    
+
     const asesorias = await this.asesoriaRepo.find({
       where: { id_estudiante: idEstudiante },
       relations: ['profesor', 'profesor.usuario'],
-      order: { fecha_asesoria: 'DESC', hora_asesoria: 'DESC' }
+      order: { fecha_asesoria: 'DESC', hora_asesoria: 'DESC' },
     });
 
     console.log('Asesorías encontradas:', asesorias.length);
-    
-    return asesorias.map(asesoria => {
+
+    return asesorias.map((asesoria) => {
       const usuario = asesoria.profesor?.usuario;
       let nombreProfesor = 'Docente no disponible';
-      
+
       if (usuario) {
         const nombre = usuario.nombre || '';
         const apellidoPaterno = usuario.apellido_paterno || '';
@@ -99,7 +118,7 @@ export class AsesoriasService {
         nombreProfesor = `${nombre} ${apellidoPaterno} ${apellidoMaterno}`.trim();
         if (nombreProfesor === '') nombreProfesor = 'Docente';
       }
-      
+
       return {
         id: asesoria.id,
         display_profe: nombreProfesor,
@@ -107,29 +126,29 @@ export class AsesoriasService {
         tema_duda: asesoria.tema_duda,
         fecha_asesoria: asesoria.fecha_asesoria,
         hora_asesoria: asesoria.hora_asesoria ? asesoria.hora_asesoria.substring(0, 5) : '',
-        estado: asesoria.estado
+        estado: asesoria.estado,
       };
     });
   }
 
   async findByProfessor(idProfesor: number) {
     console.log('Buscando asesorías para profesor ID:', idProfesor);
-    
+
     const asesorias = await this.asesoriaRepo.find({
       where: { id_profesor: idProfesor },
       relations: ['estudiante', 'estudiante.usuario'],
       order: {
         fecha_asesoria: 'ASC',
-        hora_asesoria: 'ASC'
-      }
+        hora_asesoria: 'ASC',
+      },
     });
 
     console.log('Asesorías encontradas:', asesorias.length);
 
-    return asesorias.map(asesoria => {
+    return asesorias.map((asesoria) => {
       const usuario = asesoria.estudiante?.usuario;
       let nombreCompleto = 'Nombre no disponible';
-      
+
       if (usuario) {
         const nombre = usuario.nombre || '';
         const apellidoPaterno = usuario.apellido_paterno || '';
@@ -137,7 +156,7 @@ export class AsesoriasService {
         nombreCompleto = `${nombre} ${apellidoPaterno} ${apellidoMaterno}`.trim();
         if (nombreCompleto === '') nombreCompleto = 'Estudiante';
       }
-      
+
       return {
         id: asesoria.id,
         alumno_nombre: nombreCompleto,
@@ -145,34 +164,34 @@ export class AsesoriasService {
         hora: asesoria.hora_asesoria.substring(0, 5),
         asunto: asesoria.tema_duda,
         status: asesoria.estado,
-        asignatura: 'Asesoría'
+        asignatura: 'Asesoría',
       };
     });
   }
 
   async getHorariosDisponibles(idProfesor: number, fecha: string) {
     console.log('Consultando horarios para profesor:', idProfesor, 'fecha:', fecha);
-    
+
     const asesoriasOcupadas = await this.asesoriaRepo.find({
       where: {
         id_profesor: idProfesor,
         fecha_asesoria: fecha,
-        estado: EstadoAsesoria.PENDIENTE
-      }
+        estado: EstadoAsesoria.PENDIENTE,
+      },
     });
 
-    const horariosOcupados = asesoriasOcupadas.map(a => a.hora_asesoria.substring(0, 5));
+    const horariosOcupados = asesoriasOcupadas.map((a) => a.hora_asesoria.substring(0, 5));
     const todosHorarios = ['09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00'];
-    
-    const disponibles = todosHorarios.filter(h => !horariosOcupados.includes(h));
+
+    const disponibles = todosHorarios.filter((h) => !horariosOcupados.includes(h));
     console.log('Horarios disponibles:', disponibles);
-    
+
     return disponibles;
   }
 
   async marcarComoCompletada(id: number) {
     const asesoria = await this.asesoriaRepo.findOne({ where: { id } });
-    
+
     if (!asesoria) {
       throw new NotFoundException('Asesoría no encontrada');
     }
@@ -183,7 +202,7 @@ export class AsesoriasService {
 
   async eliminar(id: number) {
     const asesoria = await this.asesoriaRepo.findOne({ where: { id } });
-    
+
     if (!asesoria) {
       throw new NotFoundException('Asesoría no encontrada');
     }

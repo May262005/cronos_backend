@@ -12,9 +12,22 @@ export class HorarioProfesorService {
     private readonly horarioProfesorRepository: Repository<HorarioProfesor>,
   ) {}
 
+  private normalizarHoraCorta(hora: string): string {
+    return String(hora || '').slice(0, 5);
+  }
+
+  private formatearHoraCompleta(hora: string): string {
+    const corta = this.normalizarHoraCorta(hora);
+    return corta.length === 5 ? `${corta}:00` : corta;
+  }
+
   // CREATE normal
   async create(createHorarioProfesorDto: CreateHorarioProfesorDto): Promise<HorarioProfesor> {
-    const horario = this.horarioProfesorRepository.create(createHorarioProfesorDto);
+    const horario = this.horarioProfesorRepository.create({
+      ...createHorarioProfesorDto,
+      dia: String(createHorarioProfesorDto.dia),
+      hora: this.formatearHoraCompleta(createHorarioProfesorDto.hora),
+    });
     return this.horarioProfesorRepository.save(horario);
   }
 
@@ -27,30 +40,32 @@ export class HorarioProfesorService {
       where: { id_profesor },
     });
 
-    // Map para buscar rápido (dia-hora)
+    // Map normalizado (dia-HH:MM) para evitar choques entre '08:00:00' y '08:00'
     const mapaExistentes = new Map(
-      existentes.map((h) => [`${h.dia}-${h.hora}`, h])
+      existentes.map((h) => [`${String(h.dia)}-${this.normalizarHoraCorta(h.hora)}`, h]),
     );
 
     const paraActualizar: HorarioProfesor[] = [];
     const paraCrear: HorarioProfesor[] = [];
 
     for (const horario of horarios) {
-      const clave = `${horario.dia}-${horario.hora}`;
+      const diaStr = String(horario.dia);
+      const horaFormateada = this.formatearHoraCompleta(horario.hora);
+      const clave = `${diaStr}-${this.normalizarHoraCorta(horaFormateada)}`;
       const encontrado = mapaExistentes.get(clave);
 
       if (encontrado) {
-        // Ya existe → solo actualizar si cambió
         if (encontrado.disponible !== horario.disponible) {
           encontrado.disponible = horario.disponible;
           paraActualizar.push(encontrado);
         }
         mapaExistentes.delete(clave);
       } else {
-        // Nuevo -> crear
         paraCrear.push(
           this.horarioProfesorRepository.create({
             ...horario,
+            dia: diaStr,
+            hora: horaFormateada,
             id_profesor,
           }),
         );
@@ -119,7 +134,17 @@ export class HorarioProfesorService {
       throw new NotFoundException(`Horario con ID "${id}" no encontrado.`);
     }
 
-    this.horarioProfesorRepository.merge(horario, updateHorarioProfesorDto);
+    const dtoLimpio: UpdateHorarioProfesorDto = {
+      ...updateHorarioProfesorDto,
+      ...(updateHorarioProfesorDto.dia !== undefined
+        ? { dia: String(updateHorarioProfesorDto.dia) }
+        : {}),
+      ...(updateHorarioProfesorDto.hora !== undefined
+        ? { hora: this.formatearHoraCompleta(updateHorarioProfesorDto.hora) }
+        : {}),
+    };
+
+    this.horarioProfesorRepository.merge(horario, dtoLimpio);
     return this.horarioProfesorRepository.save(horario);
   }
 

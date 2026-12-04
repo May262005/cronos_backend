@@ -13,6 +13,8 @@ import { Turno } from '../turno/entities/turno.entity';
 import { CreateProfesorDto } from './dto/create-profesor.dto';
 import { UpdateProfesorDto } from './dto/update-profesor.dto';
 
+export const PASSWORD_DEFAULT_PROFESOR = '12345678';
+
 export interface AdminContext {
   id: number;
   rol: string;
@@ -57,28 +59,30 @@ export class ProfesorService {
 
   async create(dto: CreateProfesorDto, ctx: AdminContext): Promise<Profesor> {
     const id_division = esCoordinador(ctx) ? ctx.id_division! : dto.id_division ?? null;
-    let idsTurnos = esCoordinador(ctx) ? [ctx.id_turno!] : dto.id_turnos || [];
+    const idsTurnos = esCoordinador(ctx) ? [ctx.id_turno!] : dto.id_turnos || [];
+    const correoNormalizado = dto.correo_electronico.trim().toLowerCase();
 
     const existente = await this.usuarioRepository.findOne({
-      where: { correo_electronico: dto.correo_electronico },
+      where: { correo_electronico: correoNormalizado },
     });
     if (existente) throw new ConflictException('El correo electrónico ya está registrado');
 
-    const hashedPassword = await bcrypt.hash('12345678', 10);
+    const hashedPassword = await bcrypt.hash(PASSWORD_DEFAULT_PROFESOR, 10);
     const nuevoUsuario = this.usuarioRepository.create({
-      nombre: dto.nombre,
-      apellido_paterno: dto.apellido_paterno || '',
-      apellido_materno: dto.apellido_materno || '',
-      correo_electronico: dto.correo_electronico,
+      nombre: dto.nombre.trim(),
+      apellido_paterno: (dto.apellido_paterno || '').trim(),
+      apellido_materno: (dto.apellido_materno || '').trim(),
+      correo_electronico: correoNormalizado,
       contrasena: hashedPassword,
       rol: 'profesor',
+      debe_cambiar_contrasena: true,
     });
     const usuarioGuardado = await this.usuarioRepository.save(nuevoUsuario);
 
-    const abreviatura = `${dto.nombre.charAt(0)}${(dto.apellido_paterno || 'X').charAt(0)}${(dto.apellido_materno || 'X').charAt(0)}`.toUpperCase();
+    const abreviatura = `${dto.nombre.trim().charAt(0)}${(dto.apellido_paterno || 'X').trim().charAt(0)}${(dto.apellido_materno || 'X').trim().charAt(0)}`.toUpperCase();
 
-    const turnosAsignados = idsTurnos.length > 0 
-      ? await this.turnoRepository.findBy({ id: In(idsTurnos) }) 
+    const turnosAsignados = idsTurnos.length > 0
+      ? await this.turnoRepository.findBy({ id: In(idsTurnos) })
       : [];
 
     const nuevoProfesor = this.profesorRepository.create({
@@ -111,21 +115,22 @@ export class ProfesorService {
       if (esCoordinador(ctx) && (dto.id_turnos.length !== 1 || dto.id_turnos[0] !== ctx.id_turno)) {
         throw new ForbiddenException('No puedes cambiar el turno del profesor.');
       }
-      profesor.turnos = dto.id_turnos.length > 0 
-        ? await this.turnoRepository.findBy({ id: In(dto.id_turnos) }) 
+      profesor.turnos = dto.id_turnos.length > 0
+        ? await this.turnoRepository.findBy({ id: In(dto.id_turnos) })
         : [];
     }
 
     if (dto.nombre || dto.correo_electronico || dto.apellido_paterno || dto.apellido_materno) {
-      if (dto.correo_electronico && dto.correo_electronico !== profesor.usuario.correo_electronico) {
-        const existe = await this.usuarioRepository.findOne({ where: { correo_electronico: dto.correo_electronico } });
+      const correoNormalizado = dto.correo_electronico?.trim().toLowerCase();
+      if (correoNormalizado && correoNormalizado !== profesor.usuario.correo_electronico) {
+        const existe = await this.usuarioRepository.findOne({ where: { correo_electronico: correoNormalizado } });
         if (existe) throw new ConflictException('El correo ya está en uso');
       }
       await this.usuarioRepository.update(profesor.id_usuario, {
-        ...(dto.nombre && { nombre: dto.nombre }),
-        ...(dto.apellido_paterno && { apellido_paterno: dto.apellido_paterno }),
-        ...(dto.apellido_materno && { apellido_materno: dto.apellido_materno }),
-        ...(dto.correo_electronico && { correo_electronico: dto.correo_electronico }),
+        ...(dto.nombre && { nombre: dto.nombre.trim() }),
+        ...(dto.apellido_paterno !== undefined && { apellido_paterno: dto.apellido_paterno.trim() }),
+        ...(dto.apellido_materno !== undefined && { apellido_materno: dto.apellido_materno.trim() }),
+        ...(correoNormalizado && { correo_electronico: correoNormalizado }),
       });
     }
 
@@ -136,9 +141,9 @@ export class ProfesorService {
     if (dto.color_calendario) profesor.color_calendario = dto.color_calendario;
 
     if (dto.nombre || dto.apellido_paterno || dto.apellido_materno) {
-      const nombre = dto.nombre || profesor.usuario.nombre;
-      const ap = dto.apellido_paterno || profesor.usuario.apellido_paterno || 'X';
-      const am = dto.apellido_materno || profesor.usuario.apellido_materno || 'X';
+      const nombre = (dto.nombre || profesor.usuario.nombre).trim();
+      const ap = (dto.apellido_paterno || profesor.usuario.apellido_paterno || 'X').trim();
+      const am = (dto.apellido_materno || profesor.usuario.apellido_materno || 'X').trim();
       profesor.abreviatura_nombre = `${nombre.charAt(0)}${ap.charAt(0)}${am.charAt(0)}`.toUpperCase();
     }
 
@@ -158,13 +163,12 @@ export class ProfesorService {
 
     for (let i = 0; i < filas.length; i++) {
       const fila = filas[i];
-      const numeroFilaExcel = i + 2; 
+      const numeroFilaExcel = i + 2;
 
       const nombre = fila['Nombre'] || fila['nombre'];
-      const correo_electronico = fila['Correo'] || fila['correo_electronico'];
+      const correo_electronico = (fila['Correo'] || fila['correo_electronico'] || '').toString().trim().toLowerCase();
       const nombreDivision = (fila['Division'] || fila['division'] || '').toString().trim();
 
-      // 👇 Leemos las 4 columnas de turnos
       const nombreTurno1 = (fila['Turno 1'] || fila['turno1'] || '').toString().trim();
       const nombreTurno2 = (fila['Turno 2'] || fila['turno2'] || '').toString().trim();
       const nombreTurno3 = (fila['Turno 3'] || fila['turno3'] || '').toString().trim();
@@ -182,8 +186,7 @@ export class ProfesorService {
         if (div) id_division = div.id;
       }
 
-      // 👇 Buscamos los IDs de hasta 4 turnos
-      let idsTurnosEncontrados: number[] = [];
+      const idsTurnosEncontrados: number[] = [];
       for (const nombreTurno of [nombreTurno1, nombreTurno2, nombreTurno3, nombreTurno4]) {
         if (nombreTurno) {
           const tur = await this.turnoRepository.findOne({ where: { nombre: nombreTurno } });
@@ -232,7 +235,15 @@ export class ProfesorService {
       }
     }
 
-    return { totalFilasLeidas: filas.length, totalInsertados, omitidosPorCorreoDuplicado, omitidosPorPermiso, omitidosPorDatosInvalidos, detallesErrores };
+    return {
+      totalFilasLeidas: filas.length,
+      totalInsertados,
+      omitidosPorCorreoDuplicado,
+      omitidosPorPermiso,
+      omitidosPorDatosInvalidos,
+      contrasena_temporal_default: PASSWORD_DEFAULT_PROFESOR,
+      detallesErrores,
+    };
   }
 
   async generarPlantillaExcel(ctx: AdminContext): Promise<Buffer> {
@@ -246,7 +257,7 @@ export class ProfesorService {
 
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Profesores');
-    
+
     const wsDiv = wb.addWorksheet('Divisiones');
     wsDiv.getCell('A1').value = 'Divisiones';
     divisiones.forEach((d, i) => (wsDiv.getCell(`A${i + 2}`).value = d.nombre));
@@ -277,7 +288,6 @@ export class ProfesorService {
       wsColor.getCell(`B${fila}`).numFmt = '@';
     });
 
-    // 👇 DEFINIMOS LAS 4 COLUMNAS DE TURNOS Y EL COLOR
     ws.columns = [
       { header: 'Nombre', key: 'nombre', width: 22 },
       { header: 'Apellido Paterno', key: 'ap', width: 22 },
@@ -287,11 +297,11 @@ export class ProfesorService {
       { header: 'Titulo', key: 'titulo', width: 18 },
       { header: 'Es Psicologo', key: 'psi', width: 16 },
       { header: 'Division', key: 'division', width: 48 },
-      { header: 'Turno 1', key: 'turno1', width: 16 }, // 👈 I
-      { header: 'Turno 2', key: 'turno2', width: 16 }, // 👈 J
-      { header: 'Turno 3', key: 'turno3', width: 16 }, // 👈 K
-      { header: 'Turno 4', key: 'turno4', width: 16 }, // 👈 L
-      { header: 'Color', key: 'color', width: 16 },    // 👈 M
+      { header: 'Turno 1', key: 'turno1', width: 16 },
+      { header: 'Turno 2', key: 'turno2', width: 16 },
+      { header: 'Turno 3', key: 'turno3', width: 16 },
+      { header: 'Turno 4', key: 'turno4', width: 16 },
+      { header: 'Color', key: 'color', width: 16 },
     ];
 
     ws.getRow(1).eachCell((cell) => {
@@ -305,16 +315,15 @@ export class ProfesorService {
     const ultimoTur = Math.max(turnos.length + 1, 2);
     const ultimoColor = paleta.length + 1;
 
-    // 👇 ASIGNAMOS LOS DESPLEGABLES A LAS 4 COLUMNAS Y AL COLOR
     for (let fila = 2; fila <= 500; fila++) {
       ws.getCell(`G${fila}`).dataValidation = { type: 'list', allowBlank: true, formulae: ['"Si,No"'] };
       ws.getCell(`H${fila}`).dataValidation = { type: 'list', allowBlank: true, formulae: [`Divisiones!$A$2:$A$${ultimaDiv}`] };
-      
+
       ws.getCell(`I${fila}`).dataValidation = { type: 'list', allowBlank: true, formulae: [`Turnos!$A$2:$A$${ultimoTur}`] };
       ws.getCell(`J${fila}`).dataValidation = { type: 'list', allowBlank: true, formulae: [`Turnos!$A$2:$A$${ultimoTur}`] };
       ws.getCell(`K${fila}`).dataValidation = { type: 'list', allowBlank: true, formulae: [`Turnos!$A$2:$A$${ultimoTur}`] };
       ws.getCell(`L${fila}`).dataValidation = { type: 'list', allowBlank: true, formulae: [`Turnos!$A$2:$A$${ultimoTur}`] };
-      
+
       ws.getCell(`M${fila}`).dataValidation = { type: 'list', allowBlank: true, formulae: [`Colores!$B$2:$B$${ultimoColor}`], showErrorMessage: false };
       ws.getCell(`M${fila}`).value = '#3ABEF9';
       ws.getCell(`M${fila}`).numFmt = '@';

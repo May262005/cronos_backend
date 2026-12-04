@@ -1,16 +1,24 @@
-import { IsInt, IsString, IsNotEmpty } from 'class-validator';
+import { IsInt, IsString, IsNotEmpty, IsOptional, IsBoolean } from 'class-validator';
 
 export class CreateHorarioDto {
   @IsInt()
-  id_aula: number;
+  id_asignacion_academica!: number;
 
   @IsInt()
-  id_grupo: number;
+  @IsOptional()
+  id_aula?: number | null;
 
   @IsInt()
-  dia: number;
+  id_grupo!: number;
+
+  @IsInt()
+  dia!: number;
 
   @IsString()
   @IsNotEmpty()
-  hora: string; // formato HH:mm:ss
+  hora!: string; // formato HH:mm:ss
+
+  @IsBoolean()
+  @IsOptional()
+  publicado?: boolean;
 }

@@ -42,6 +42,11 @@ export class AsesoriasController {
     return await this.asesoriasService.findByProfessor(idProfesor);
   }
 
+  @Get()
+  async findAll() {
+  return await this.asesoriasService.findAll(); // o this.asesoriaRepo.find() en tu service
+}
+
   @Patch(':id/completar')
   async completarAsesoria(@Param('id', ParseIntPipe) id: number) {
     return await this.asesoriasService.marcarComoCompletada(id);

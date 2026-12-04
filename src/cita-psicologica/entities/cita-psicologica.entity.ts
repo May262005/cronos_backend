@@ -6,6 +6,7 @@ import { Estudiante } from '../../estudiantes/entities/estudiante.entity';
 export enum EstadoCita {
     PENDIENTE = 'pendiente',
     FINALIZADA = 'finalizada',
+    RECHAZADA = 'rechazada',
     CANCELADA = 'cancelada',
 }
 
@@ -30,6 +31,9 @@ export class CitaPsicologica {
 
     @Column({ type: 'timestamp', name: 'fecha_cita' })
     fecha_cita!: Date;
+
+    @Column({ type: 'varchar', length: 20, name: 'hora_cita' })
+    hora_cita!: string;
 
     @Column({ type: 'text', nullable: true, name: 'motivo_consulta' })
     motivo_consulta?: string;

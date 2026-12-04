@@ -39,7 +39,7 @@ export class Usuario {
   @Column({ type: 'integer', nullable: true })
   id_turno: number | null;
 
-  @Column({ name: 'debe_cambiar_contrasena', default: false })
+  @Column({ name: 'debe_cambiar_contrasena', type: 'boolean', default: true })
   debe_cambiar_contrasena!: boolean;
 
   @ManyToOne(() => Division, { nullable: true })

@@ -13,6 +13,17 @@ export class UsuarioService {
     private usuarioRepository: Repository<Usuario>,
   ) {}
 
+  private validarPasswordSegura(password: string) {
+    if (typeof password !== 'string' || password.length < 8) {
+      throw new BadRequestException('La contraseña debe tener al menos 8 caracteres');
+    }
+    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+      throw new BadRequestException(
+        'La contraseña debe incluir al menos una mayúscula, una minúscula y un número',
+      );
+    }
+  }
+
   async obtenerPerfil(id: number) {
     const usuario = await this.usuarioRepository.findOne({
       where: { id },
@@ -34,8 +45,8 @@ export class UsuarioService {
     return {
       usuario: {
         ...usuario,
-        contrasena: '********', // Ocultamos la contraseña
-        passwordVisible: '********', 
+        contrasena: '********',
+        passwordVisible: '********',
       },
       extra,
     };
@@ -50,7 +61,6 @@ export class UsuarioService {
       throw new NotFoundException('Usuario no encontrado');
     }
 
-    // Validar que el correo no esté en uso por otro usuario
     if (datosActualizar.correo_electronico && datosActualizar.correo_electronico !== usuario.correo_electronico) {
       const correoExistente = await this.usuarioRepository.findOne({
         where: { correo_electronico: datosActualizar.correo_electronico },
@@ -61,16 +71,32 @@ export class UsuarioService {
       }
     }
 
-    // Actualizar campos básicos
-    if (datosActualizar.nombre) usuario.nombre = datosActualizar.nombre;
-    if (datosActualizar.apellido_paterno) usuario.apellido_paterno = datosActualizar.apellido_paterno;
-    if (datosActualizar.apellido_materno !== undefined) usuario.apellido_materno = datosActualizar.apellido_materno;
-    if (datosActualizar.correo_electronico) usuario.correo_electronico = datosActualizar.correo_electronico;
+    if (usuario.debe_cambiar_contrasena && !datosActualizar.password) {
+      throw new BadRequestException(
+        'Debes establecer una nueva contraseña segura antes de actualizar otros datos del perfil',
+      );
+    }
 
-    // Si se proporciona una nueva contraseña, hashearla
+    if (datosActualizar.nombre) usuario.nombre = datosActualizar.nombre.trim();
+    if (datosActualizar.apellido_paterno) usuario.apellido_paterno = datosActualizar.apellido_paterno.trim();
+    if (datosActualizar.apellido_materno !== undefined) {
+      usuario.apellido_materno = datosActualizar.apellido_materno?.trim() ?? '';
+    }
+    if (datosActualizar.correo_electronico) {
+      usuario.correo_electronico = datosActualizar.correo_electronico.trim();
+    }
+
     if (datosActualizar.password) {
+      this.validarPasswordSegura(datosActualizar.password);
+
+      const esIgual = await bcrypt.compare(datosActualizar.password, usuario.contrasena);
+      if (esIgual) {
+        throw new BadRequestException('La nueva contraseña no puede ser igual a la contraseña actual');
+      }
+
       const salt = await bcrypt.genSalt(10);
       usuario.contrasena = await bcrypt.hash(datosActualizar.password, salt);
+      usuario.debe_cambiar_contrasena = false;
     }
 
     await this.usuarioRepository.save(usuario);
@@ -84,11 +110,11 @@ export class UsuarioService {
         apellido_materno: usuario.apellido_materno,
         correo_electronico: usuario.correo_electronico,
         rol: usuario.rol,
+        debe_cambiar_contrasena: usuario.debe_cambiar_contrasena,
       },
     };
   }
 
-  // 👇 NUEVO MÉTODO PARA EL AVATAR
   async actualizarAvatar(id: number, id_avatar: number) {
     const usuario = await this.usuarioRepository.findOne({ where: { id } });
     if (!usuario) throw new NotFoundException('Usuario no encontrado');

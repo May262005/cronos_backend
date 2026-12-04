@@ -1,22 +1,55 @@
 // src/grupo/grupo.controller.ts
 
-import { 
-  Controller, Get, Post, Body, Patch, Param, Delete, 
-  ParseIntPipe, HttpCode, UploadedFile, UseInterceptors, 
-  HttpException, HttpStatus 
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  ParseIntPipe,
+  HttpCode,
+  UploadedFile,
+  UseInterceptors,
+  HttpException,
+  HttpStatus,
+  Res,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags, ApiOperation, ApiConsumes, ApiBody } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { GrupoService } from './grupo.service';
 import { CreateGrupoDto } from './dto/create-grupo.dto';
 import { UpdateGrupoDto } from './dto/update-grupo.dto';
 
-@ApiTags('grupos') 
+@ApiTags('grupos')
 @Controller('grupos') // La ruta base será /grupos
 export class GrupoController {
   constructor(private readonly grupoService: GrupoService) {}
 
-  // ✅ NUEVO: Endpoint para importar grupos masivamente desde Excel o CSV
+  @Get('plantilla')
+  @ApiOperation({
+    summary: 'Descarga la plantilla Excel con catálogos desplegables para importar grupos.',
+  })
+  async descargarPlantilla(@Res() res: Response) {
+    try {
+      const buffer = await this.grupoService.generarPlantillaExcel();
+      res.set({
+        'Content-Type':
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': 'attachment; filename="plantilla_grupos.xlsx"',
+      });
+      return res.send(buffer);
+    } catch (error: any) {
+      throw new HttpException(
+        error?.message || 'No se pudo generar la plantilla de grupos',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  // ✅ Endpoint para importar grupos masivamente desde Excel o CSV
   @Post('importar')
   @HttpCode(200)
   @UseInterceptors(FileInterceptor('file'))
@@ -34,7 +67,9 @@ export class GrupoController {
       },
     },
   })
-  async importarExcel(@UploadedFile() file: { buffer: Buffer; originalname: string; mimetype: string }) {
+  async importarExcel(
+    @UploadedFile() file: { buffer: Buffer; originalname: string; mimetype: string },
+  ) {
     if (!file) {
       throw new HttpException('No se ha proporcionado ningún archivo', HttpStatus.BAD_REQUEST);
     }
@@ -46,12 +81,15 @@ export class GrupoController {
         data: resultado,
       };
     } catch (error: any) {
-      throw new HttpException(error.message || 'Error al procesar el archivo', HttpStatus.INTERNAL_SERVER_ERROR);
+      throw new HttpException(
+        error.message || 'Error al procesar el archivo',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
     }
   }
 
   @Post()
-  @HttpCode(201) 
+  @HttpCode(201)
   @ApiOperation({ summary: 'Crea un nuevo grupo.' })
   create(@Body() createGrupoDto: CreateGrupoDto) {
     return this.grupoService.create(createGrupoDto);
@@ -72,14 +110,14 @@ export class GrupoController {
   @Patch(':id')
   @ApiOperation({ summary: 'Actualiza campos de un grupo existente.' })
   update(
-    @Param('id', ParseIntPipe) id: number, 
-    @Body() updateGrupoDto: UpdateGrupoDto
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateGrupoDto: UpdateGrupoDto,
   ) {
     return this.grupoService.update(id, updateGrupoDto);
   }
 
   @Delete(':id')
-  @HttpCode(204) 
+  @HttpCode(204)
   @ApiOperation({ summary: 'Elimina un grupo por su ID.' })
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.grupoService.remove(id);

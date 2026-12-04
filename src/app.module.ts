@@ -21,6 +21,7 @@ import {ProfesorAsignaturaModule} from './profesor_asignatura/profesor_asignatur
 import { ProfesorAulaModule } from './profesor_aula/profesor-aula.module';
 import { CitaPsicologicaModule } from './cita-psicologica/cita-psicologica.module';
 import { AsesoriasModule } from './asesorias/asesorias.module';
+import { AsignacionAcademicaModule } from './asignacion_academica/asignacion-academica.module';
 
 @Module({
   imports: [
@@ -78,6 +79,7 @@ import { AsesoriasModule } from './asesorias/asesorias.module';
     ProfesorAulaModule,
     CitaPsicologicaModule,
     AsesoriasModule,
+    AsignacionAcademicaModule,
 
   ],
   controllers: [],
